@@ -172,6 +172,17 @@ def test_get_trades_like_escaping_and_single_query_stats(isolated_db: Path):
                 "fee": 0.01,
                 "timestamp": "2026-10-03T10:00:00+00:00",
             },
+            {
+                "id": 4,
+                "orderId": 13,
+                "market": "USDC-USDT",
+                "type": "buy",
+                "price": 1.001,
+                "amount": 100,
+                "total": 100.1,
+                "fee": 0.1,
+                "timestamp": "2026-10-04T10:00:00+00:00",
+            },
         ],
         db_path=isolated_db,
     )
@@ -180,14 +191,19 @@ def test_get_trades_like_escaping_and_single_query_stats(isolated_db: Path):
     assert total == 1
     assert rows[0]["market"] == "1K_SHIB-USDT"
 
+    # USDC-USDT must be excluded when exclude_fiat_stable=True
+    crypto_rows, crypto_total = db.get_trades(exclude_fiat_stable=True, db_path=isolated_db)
+    assert crypto_total == 2
+    assert all(r["market"] != "USDC-USDT" for r in crypto_rows)
+
     stats = db.get_stats(db_path=isolated_db)
-    assert stats["total_trades"] == 3
+    assert stats["total_trades"] == 4
     assert stats["crypto_trades"] == 2
-    assert stats["fiat_stable_trades"] == 1
-    assert stats["buy_trades"] == 2
+    assert stats["fiat_stable_trades"] == 2
+    assert stats["buy_trades"] == 3
     assert stats["sell_trades"] == 1
-    assert stats["active_markets_count"] == 3
-    assert stats["latest_trade_time"] == "2026-10-03T10:00:00+00:00"
+    assert stats["active_markets_count"] == 4
+    assert stats["latest_trade_time"] == "2026-10-04T10:00:00+00:00"
 
 
 def test_metadata_cache_handles_naive_and_aware_timestamps(isolated_db: Path):
@@ -205,3 +221,49 @@ def test_metadata_cache_handles_naive_and_aware_timestamps(isolated_db: Path):
     data2, stale2 = db.get_metadata_cache("naive_ts", ttl_seconds=60, db_path=isolated_db)
     assert data2 == {"x": 1}
     assert stale2 is True
+
+
+def test_upsert_positions_preserves_extension_fee_per_period_after_close(isolated_db: Path):
+    # 1. Observed while Open with Nobitex's exact per-8h extensionFee
+    db.upsert_positions(
+        [
+            {
+                "id": 999001,
+                "status": "Open",
+                "side": "buy",
+                "srcCurrency": "USDT",
+                "dstCurrency": "RLS",
+                "leverage": 8.0,
+                "collateral": 170000000.0,
+                "entryPrice": 2742550.0,
+                "extensionFee": 672000.0,
+                "openedAt": "2026-11-20T18:58:10+00:00",
+            }
+        ],
+        db_path=isolated_db,
+    )
+    # 2. Transitions to Closed where Nobitex /positions/list?status=past returns extensionFee=0
+    db.upsert_positions(
+        [
+            {
+                "id": 999001,
+                "status": "Closed",
+                "side": "buy",
+                "srcCurrency": "USDT",
+                "dstCurrency": "RLS",
+                "leverage": 8.0,
+                "collateral": 170000000.0,
+                "entryPrice": 2742550.0,
+                "exitPrice": 2945290.0,
+                "PNL": 98947148.0,
+                "extensionFee": 0.0,
+                "openedAt": "2026-11-20T18:58:10+00:00",
+                "closedAt": "2026-11-25T11:31:03+00:00",
+            }
+        ],
+        db_path=isolated_db,
+    )
+    rows = db.get_positions(status="past", db_path=isolated_db)
+    pos = next(r for r in rows if r["id"] == 999001)
+    assert pos["extension_fee"] == 0.0
+    assert pos["extension_fee_per_period"] == 672000.0
