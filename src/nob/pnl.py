@@ -18,6 +18,7 @@ EPSILON_DAY = Decimal("0.005")
 EPSILON_ALLOC = Decimal("0.01")
 
 _EXCLUDED_CASHFLOW_STATUSES = EXCLUDED_CASHFLOW_STATUSES
+SPOT_CASH_CURRENCIES = {"RLS", "USDT", "DAI", "USDC", "IRR", "IRT"}
 
 
 def _iso_epoch(ts: Any) -> float:
@@ -42,13 +43,12 @@ def _extract_crypto_cashflow_events(
     """
     ext_deposited_by_symbol: Dict[str, Decimal] = defaultdict(lambda: ZERO)
     withdrawals_by_symbol: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
-    excluded_cash = {"RLS", "USDT", "DAI", "IRR", "IRT"}
     for cf in (cashflows or []):
         status_cf = str(cf.get("status") or "").strip().lower()
         if status_cf in _EXCLUDED_CASHFLOW_STATUSES:
             continue
         curr = str(cf.get("currency", "")).strip().upper()
-        if not curr or curr in excluded_cash:
+        if not curr or curr in SPOT_CASH_CURRENCIES:
             continue
         ftype = str(cf.get("flow_type", "")).strip().lower()
         amt = D(cf.get("amount"))
@@ -423,7 +423,7 @@ def calculate_portfolio(
         market = str(t.get("market", "")).upper()
         if "-" in market:
             base, quote = market.split("-", 1)
-            if quote in ("USDT", "RLS", "IRR", "IRT") and base not in {"RLS", "USDT", "DAI", "IRR", "IRT"}:
+            if quote in ("USDT", "RLS", "IRR", "IRT") and base not in SPOT_CASH_CURRENCIES:
                 trades_by_symbol[base].append(t)
 
     # Track net externally deposited quantities & chronological crypto withdrawal events per symbol
@@ -432,7 +432,7 @@ def calculate_portfolio(
     # All unique symbols to evaluate
     all_symbols = set(trades_by_symbol.keys())
     for curr, w in spot_wallet_map.items():
-        if curr not in {"RLS", "USDT", "DAI", "IRR", "IRT"}:
+        if curr not in SPOT_CASH_CURRENCIES:
             if D(w.get("balance")) > ZERO:
                 all_symbols.add(curr)
 
@@ -586,12 +586,15 @@ def calculate_portfolio(
             "cost_basis_source": cost_basis_source,
         }
 
-    # Spot USDT, DAI & RLS/IRT cash reserves
+    # Spot USDT, DAI, USDC & RLS/IRT cash reserves
     usdt_wallet = spot_wallet_map.get("USDT", {})
     usdt_cash = D(usdt_wallet.get("balance"))
 
     dai_wallet = spot_wallet_map.get("DAI", {})
     dai_cash = D(dai_wallet.get("balance"))
+
+    usdc_wallet = spot_wallet_map.get("USDC", {})
+    usdc_cash = D(usdc_wallet.get("balance"))
 
     rls_wallet = spot_wallet_map.get("RLS", {})
     rls_cash = D(rls_wallet.get("balance"))
@@ -605,7 +608,7 @@ def calculate_portfolio(
         default=str(margin_usdt_total),
     )
 
-    total_portfolio_value = total_crypto_value + usdt_cash + dai_cash + rls_cash_usdt
+    total_portfolio_value = total_crypto_value + usdt_cash + dai_cash + usdc_cash + rls_cash_usdt
     total_pnl = total_realized_pnl + total_unrealized_pnl
 
     overall_pnl_pct = (
@@ -633,6 +636,12 @@ def calculate_portfolio(
             "symbol": "DAI",
             "value": _to_float(dai_cash, 2),
             "color": "#f59e0b",
+        })
+    if usdc_cash > EPSILON_ALLOC:
+        allocation_items.append({
+            "symbol": "USDC",
+            "value": _to_float(usdc_cash, 2),
+            "color": "#2775ca",
         })
     if rls_cash_usdt > EPSILON_ALLOC:
         allocation_items.append({
@@ -684,6 +693,7 @@ def calculate_portfolio(
             "total_crypto_value": _to_float(total_crypto_value, 2),
             "usdt_cash": _to_float(usdt_cash, 2),
             "dai_cash": _to_float(dai_cash, 2),
+            "usdc_cash": _to_float(usdc_cash, 2),
             "rls_cash": _to_float(rls_cash, 0),
             "irt_cash": int(_round_dec(rls_cash / TEN, 0)),
             "rls_cash_usdt": _to_float(rls_cash_usdt, 2),
@@ -864,18 +874,19 @@ def calculate_positions_summary(
         # closed `PNL` deducts extension fees, while trading open/close fees and poolPNLShare ARE already
         # deducted inside Nobitex's PNL / unrealizedPNL.
         api_ext_val = D(p.get("extension_fee") if p.get("extension_fee") not in (None, "") else p.get("extensionFee"))
-        ext_fee_per_period = api_ext_val if status == "Open" else ZERO
+        saved_per_period = D(p.get("extension_fee_per_period"))
+        ext_fee_per_period = api_ext_val if (status == "Open" and api_ext_val > ZERO) else saved_per_period
         if status == "Open":
-            if api_ext_val > ZERO and opened_at:
+            if ext_fee_per_period > ZERO and opened_at:
                 try:
                     t_o = datetime.datetime.fromisoformat(str(opened_at).replace("Z", "+00:00"))
                     if t_o.tzinfo is None:
                         t_o = t_o.replace(tzinfo=datetime.timezone.utc)
                     dur_hours = max(0.0, (now_irst() - t_o).total_seconds() / 3600.0)
                     periods = Decimal(max(1, int(dur_hours // 8)))
-                    ext_fee = periods * api_ext_val
+                    ext_fee = periods * ext_fee_per_period
                 except Exception:
-                    ext_fee = api_ext_val
+                    ext_fee = ext_fee_per_period
             else:
                 ext_fee = max(ZERO, api_ext_val)
         else:
@@ -890,8 +901,11 @@ def calculate_positions_summary(
                         t_c = t_c.replace(tzinfo=datetime.timezone.utc)
                     dur_hours = max(0.0, (t_c - t_o).total_seconds() / 3600.0)
                     periods = Decimal(int(dur_hours // 8))
-                    liability = collat * max(ZERO, lev - ONE)
-                    ext_fee = periods * ext_rate * liability
+                    if saved_per_period > ZERO:
+                        ext_fee = periods * saved_per_period
+                    else:
+                        liability = collat * max(ZERO, lev - ONE)
+                        ext_fee = periods * ext_rate * liability
                 except Exception:
                     ext_fee = ZERO
 
@@ -1098,6 +1112,8 @@ def calculate_daily_pnl_calendar(
         for t in trades:
             market = str(t.get("market", "")).upper()
             symbol = market.split("-")[0] if "-" in market else market
+            if symbol in SPOT_CASH_CURRENCIES:
+                continue
             by_symbol[symbol].append(t)
 
         for symbol, symbol_trades in by_symbol.items():

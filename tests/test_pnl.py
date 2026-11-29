@@ -139,20 +139,50 @@ def test_adr002_net_amount_and_partial_history_protection():
     assert abs(btc["unrealized_pnl"] - 940.0) < 0.05
 
 
-def test_spot_cash_completeness_usdt_dai_irt():
+def test_spot_cash_completeness_usdt_usdc_dai_irt():
     wallets = [
         {"currency": "USDT", "wallet_type": "spot", "balance": 200.0, "active_balance": 200.0},
         {"currency": "DAI", "wallet_type": "spot", "balance": 100.0, "active_balance": 100.0},
+        {"currency": "USDC", "wallet_type": "spot", "balance": 75.0, "active_balance": 75.0},
         {"currency": "RLS", "wallet_type": "spot", "balance": 50000000.0, "active_balance": 50000000.0},  # $50 at 1M RLS/USDT
     ]
-    res = calculate_portfolio([], wallets=wallets, market_stats=_prices())
+    # Stablecoin trades (USDC-USDT / USDC-RLS) must be ignored in crypto holdings & calendar PnL
+    usdc_trades = [
+        {
+            "id": 10,
+            "market": "USDC-USDT",
+            "type": "buy",
+            "price": 1.001,
+            "amount": 100.0,
+            "total": 100.1,
+            "fee": 0.1,
+            "timestamp": "2026-11-29T10:00:00+00:00",
+        },
+        {
+            "id": 11,
+            "market": "USDC-RLS",
+            "type": "sell",
+            "price": 1050000.0,
+            "amount": 99.9,
+            "total": 104895000.0,
+            "fee": 100000.0,
+            "timestamp": "2026-11-29T10:05:00+00:00",
+        },
+    ]
+    res = calculate_portfolio(usdc_trades, wallets=wallets, market_stats=_prices())
     s = res["summary"]
     assert s["usdt_cash"] == 200.0
     assert s["dai_cash"] == 100.0
+    assert s["usdc_cash"] == 75.0
     assert s["rls_cash_usdt"] == 50.0
-    assert s["total_portfolio_value"] == 350.0
+    assert s["total_portfolio_value"] == 425.0
+    assert s["total_realized_pnl"] == 0.0
+    assert all(h["symbol"] != "USDC" for h in res["holdings"])
     alloc_syms = {item["symbol"] for item in res["charts"]["asset_allocation"]}
-    assert {"USDT", "DAI", "IRT"}.issubset(alloc_syms)
+    assert {"USDT", "DAI", "USDC", "IRT"}.issubset(alloc_syms)
+
+    cal = calculate_daily_pnl_calendar(usdc_trades, [], _prices())
+    assert cal["daily_stats"] == {}
 
 
 def test_adr003_margin_no_double_deduction_and_non_mutation():
@@ -222,6 +252,33 @@ def test_adr003_margin_no_double_deduction_and_non_mutation():
     active_102 = res1["active"][0]
     assert active_102["extension_fee_per_period"] == 500000
     assert active_102["extension_fee"] == 1500000
+
+
+def test_closed_position_uses_preserved_extension_fee_per_period():
+    positions = [
+        {
+            "id": 123655349,
+            "status": "Closed",
+            "side": "buy",
+            "src_currency": "USDT",
+            "dst_currency": "RLS",
+            "leverage": 8.0,
+            "collateral": 168905669.375,
+            "entry_price": 2742550.0,
+            "exit_price": 2945290.0,
+            "pnl": 98947148.09,
+            "pool_pnl_share": 3060221.07,
+            "extension_fee": 0.0,
+            "extension_fee_per_period": 672000.0,
+            "opened_at": "2026-11-20T18:58:10.215575+00:00",
+            "closed_at": "2026-11-25T11:31:03.609713+00:00",  # 112.55h -> 14 elapsed 8h periods
+        }
+    ]
+    res = calculate_positions_summary(positions, _prices())
+    pos = res["past"][0]
+    assert pos["extension_fee_per_period"] == 672000
+    assert pos["extension_fee"] == 14 * 672000  # 9,408,000 RLS exact
+    assert pos["net_pnl"] == round(98947148.09 - 9408000)
 
 
 def test_adr013_equity_curve_single_pass_spot_isolation():

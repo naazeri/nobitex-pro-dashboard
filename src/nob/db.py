@@ -40,6 +40,14 @@ EXCLUDED_MARKETS = {
     "IRT-DAI",
     "DAI-USDT",
     "USDT-DAI",
+    "USDC-RLS",
+    "RLS-USDC",
+    "USDC-IRT",
+    "IRT-USDC",
+    "USDC-USDT",
+    "USDT-USDC",
+    "USDC-DAI",
+    "DAI-USDC",
 }
 
 
@@ -310,6 +318,10 @@ def _init_db_schema(db_path: Optional[Path] = None):
         # Schema migrations
         try:
             cursor.execute("ALTER TABLE positions ADD COLUMN extension_fee REAL DEFAULT 0")
+        except sqlite3.OperationalError:
+            pass
+        try:
+            cursor.execute("ALTER TABLE positions ADD COLUMN extension_fee_per_period REAL DEFAULT 0")
         except sqlite3.OperationalError:
             pass
 
@@ -1197,24 +1209,22 @@ def upsert_positions(positions: List[Dict[str, Any]], db_path: Optional[Path] = 
             dst_curr = str(p.get("dstCurrency", "")).strip().upper()
             margin_type = str(p.get("marginType", ""))
 
-            def to_float(val, default=0.0):
-                if val is None:
-                    return default
-                try:
-                    return float(val)
-                except (ValueError, TypeError):
-                    return default
-
-            leverage = to_float(p.get("leverage"), 1.0)
-            collateral = to_float(p.get("collateral"), 0.0)
-            entry_price = to_float(p.get("entryPrice"), 0.0)
-            exit_price = to_float(p.get("exitPrice"), 0.0)
-            liq_price = to_float(p.get("liquidationPrice"), 0.0)
-            mark_price = to_float(p.get("markPrice"), 0.0)
-            pnl = to_float(p.get("PNL", p.get("unrealizedPNL")), 0.0)
-            pnl_pct = to_float(p.get("PNLPercent", p.get("unrealizedPNLPercent")), 0.0)
-            pool_share = to_float(p.get("poolPNLShare"), 0.0)
-            extension_fee = to_float(p.get("extensionFee", p.get("extension_fee")), 0.0)
+            leverage = _safe_float(p.get("leverage"), 1.0)
+            collateral = _safe_float(p.get("collateral"), 0.0)
+            entry_price = _safe_float(p.get("entryPrice"), 0.0)
+            exit_price = _safe_float(p.get("exitPrice"), 0.0)
+            liq_price = _safe_float(p.get("liquidationPrice"), 0.0)
+            mark_price = _safe_float(p.get("markPrice"), 0.0)
+            pnl = _safe_float(p.get("PNL", p.get("unrealizedPNL")), 0.0)
+            pnl_pct = _safe_float(p.get("PNLPercent", p.get("unrealizedPNLPercent")), 0.0)
+            pool_share = _safe_float(p.get("poolPNLShare"), 0.0)
+            extension_fee = _safe_float(p.get("extensionFee", p.get("extension_fee")), 0.0)
+            explicit_per_period = _safe_float(p.get("extension_fee_per_period"), 0.0)
+            extension_fee_per_period = (
+                extension_fee
+                if (status == "Open" and extension_fee > 0)
+                else explicit_per_period
+            )
 
             opened_at = p.get("openedAt")
             closed_at = p.get("closedAt")
@@ -1222,12 +1232,36 @@ def upsert_positions(positions: List[Dict[str, Any]], db_path: Optional[Path] = 
 
             cursor.execute(
                 """
-                INSERT OR REPLACE INTO positions (
+                INSERT INTO positions (
                     id, status, side, src_currency, dst_currency, margin_type,
                     leverage, collateral, entry_price, exit_price, liquidation_price,
-                    mark_price, pnl, pnl_percent, pool_pnl_share, extension_fee, opened_at,
-                    closed_at, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    mark_price, pnl, pnl_percent, pool_pnl_share, extension_fee,
+                    extension_fee_per_period, opened_at, closed_at, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    status = excluded.status,
+                    side = excluded.side,
+                    src_currency = excluded.src_currency,
+                    dst_currency = excluded.dst_currency,
+                    margin_type = excluded.margin_type,
+                    leverage = excluded.leverage,
+                    collateral = excluded.collateral,
+                    entry_price = excluded.entry_price,
+                    exit_price = excluded.exit_price,
+                    liquidation_price = excluded.liquidation_price,
+                    mark_price = excluded.mark_price,
+                    pnl = excluded.pnl,
+                    pnl_percent = excluded.pnl_percent,
+                    pool_pnl_share = excluded.pool_pnl_share,
+                    extension_fee = excluded.extension_fee,
+                    extension_fee_per_period = CASE
+                        WHEN excluded.extension_fee_per_period > 0 THEN excluded.extension_fee_per_period
+                        ELSE COALESCE(positions.extension_fee_per_period, 0)
+                    END,
+                    opened_at = excluded.opened_at,
+                    closed_at = excluded.closed_at,
+                    created_at = excluded.created_at,
+                    updated_at = excluded.updated_at
                 """,
                 (
                     pos_id,
@@ -1246,6 +1280,7 @@ def upsert_positions(positions: List[Dict[str, Any]], db_path: Optional[Path] = 
                     pnl_pct,
                     pool_share,
                     extension_fee,
+                    extension_fee_per_period,
                     opened_at,
                     closed_at,
                     created_at,
@@ -1253,7 +1288,6 @@ def upsert_positions(positions: List[Dict[str, Any]], db_path: Optional[Path] = 
                 ),
             )
             count += 1
-        conn.commit()
     return count
 
 

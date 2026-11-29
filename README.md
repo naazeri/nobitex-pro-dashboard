@@ -27,7 +27,7 @@ Designed from the ground up to be **100% offline-ready and private**: your tradi
 ## 🌟 Key Features
 
 ### 1. 📊 Portfolio & Asset Overview
-- **Real-Time Valuation (`Decimal` Precision):** Aggregates spot balances (`USDT`, `DAI`, `RLS`/`IRT`, and crypto holdings) and active margin collateral with live Nobitex market prices via a local WebSocket bridge (`ws://127.0.0.1:8080/ws`, with automatic REST fallback when offline).
+- **Real-Time Valuation (`Decimal` Precision):** Aggregates spot balances (`USDT`, `USDC`, `DAI`, `RLS`/`IRT`, and crypto holdings) and active margin collateral with live Nobitex market prices via a local WebSocket bridge (`ws://127.0.0.1:8080/ws`, with automatic REST fallback when offline).
 - **True Net PnL & 180-Day WAC Integrity:** All profit/loss calculations use exact `Decimal` arithmetic, deduct fees/renewal fees/pool share without double-counting, replay confirmed crypto withdrawals in WAC, and cleanly ignore unmatched sells predating Nobitex's 180-day trade history window.
 - **Dual Currency:** Displays values seamlessly in Tether (USD) and Iranian Toman (IRT).
 - **Spot Asset Details Modal:** Click any spot asset row to inspect an in-depth breakdown modal with Weighted Average Cost (WAC), total bought/sold volume, realized/unrealized PnL, embedded open orders, and a spot-isolated 7-column transaction ledger.

@@ -106,7 +106,7 @@ export const TRANSLATIONS = {
 
     // Spot KPI Cards
     kpiPortfolioValue: "Portfolio Value",
-    kpiPortfolioSub: "Total crypto, USDT, DAI & IRT in USDT",
+    kpiPortfolioSub: "Total crypto, USDT, USDC, DAI & IRT in USDT",
     kpiTotalPnl: "Total Spot PnL",
     kpiTotalPnlSub: "Realized + Unrealized profit/loss",
     kpiRealizedPnl: "Realized PnL",
@@ -565,7 +565,7 @@ export const TRANSLATIONS = {
 
     // Spot KPI Cards
     kpiPortfolioValue: "ارزش پورتفولیو",
-    kpiPortfolioSub: "مجموع رمزارزها و موجودی نقد (تتر، دای، تومان)",
+    kpiPortfolioSub: "مجموع رمزارزها و موجودی نقد (تتر، USDC، دای، تومان)",
     kpiTotalPnl: "سود و زیان اسپات",
     kpiTotalPnlSub: "مجموع سود محقق‌شده و باز",
     kpiRealizedPnl: "سود محقق‌شده اسپات",

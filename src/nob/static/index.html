@@ -4210,7 +4210,7 @@
   <!-- Main Vue 3 Application -->
   <script type="module">
     import { createApp, ref, reactive, computed, onMounted, onUnmounted, nextTick, watch } from '/static/vendor/vue.esm-browser.prod.js';
-    import { TRANSLATIONS, formatDate } from '/static/i18n.js?v=2.2.0';
+    import { TRANSLATIONS, formatDate } from '/static/i18n.js?v=2.2.1';
     import { fetchJson, createLatestRequestGuard } from '/static/js/api.js?v=2.2.0';
     import {
       getTehranNow,
@@ -4651,6 +4651,10 @@
           total_portfolio_value: 0,
           total_crypto_value: 0,
           usdt_cash: 0,
+          dai_cash: 0,
+          usdc_cash: 0,
+          rls_cash: 0,
+          rls_cash_usdt: 0,
           total_realized_pnl: 0,
           total_unrealized_pnl: 0,
           total_pnl: 0,
@@ -5577,17 +5581,20 @@
               totalUnrealized += Number(h.unrealized_pnl) || 0;
               totalRealized += Number(h.realized_pnl) || 0;
             }
-            if (holdingsChanged && summary.value) {
+            const usdtRlsStat = statsMap['usdt-rls'];
+            const rlsCashRaw = Number(summary.value?.rls_cash) || 0;
+            const rlsRateChanged = Boolean(rlsCashRaw > 0 && usdtRlsStat && usdtRlsStat.latest > 0);
+            if ((holdingsChanged || rlsRateChanged) && summary.value) {
               const usdtCash = Number(summary.value.usdt_cash) || 0;
               const daiCash = Number(summary.value.dai_cash) || 0;
-              const usdtRlsStat = statsMap['usdt-rls'];
-              const rlsCashRaw = Number(summary.value.rls_cash) || 0;
-              const rlsCashUsdt = (rlsCashRaw > 0 && usdtRlsStat && usdtRlsStat.latest > 0)
+              const usdcCash = Number(summary.value.usdc_cash) || 0;
+              const rlsCashUsdt = rlsRateChanged
                 ? (rlsCashRaw / usdtRlsStat.latest)
                 : (Number(summary.value.rls_cash_usdt) || 0);
-              const totalPort = totalCryptoVal + usdtCash + daiCash + rlsCashUsdt;
+              const totalPort = totalCryptoVal + usdtCash + daiCash + usdcCash + rlsCashUsdt;
               const totalPnl = totalRealized + totalUnrealized;
               const invested = Number(summary.value.total_invested_capital) || 0;
+              summary.value.rls_cash_usdt = Number(rlsCashUsdt.toFixed(2));
               summary.value.total_crypto_value = Number(totalCryptoVal.toFixed(2));
               summary.value.total_portfolio_value = Number(totalPort.toFixed(2));
               summary.value.total_unrealized_pnl = Number(totalUnrealized.toFixed(2));
