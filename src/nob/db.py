@@ -1140,6 +1140,25 @@ def get_market_prices(db_path: Optional[Path] = None) -> Dict[str, Dict[str, Any
         return prices
 
 
+def get_stablecoin_arbitrage_trades(db_path: Optional[Path] = None) -> List[Dict[str, Any]]:
+    """Spot trades on stablecoin markets (USDC/DAI vs USDT/RLS, plus USDT-RLS) in chronological order."""
+    init_db(db_path)
+    markets = ["USDC-USDT", "USDC-RLS", "DAI-USDT", "DAI-RLS", "USDT-RLS"]
+    placeholders = ",".join("?" for _ in markets)
+    with get_db_connection(db_path) as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            f"""
+            SELECT id, market, type, price, amount, total, fee, timestamp
+            FROM trades
+            WHERE trade_type = 'Spot' AND UPPER(market) IN ({placeholders})
+            ORDER BY timestamp ASC, id ASC
+            """,
+            markets,
+        )
+        return [dict(r) for r in cursor.fetchall()]
+
+
 def get_all_crypto_trades_chronological(
     since_date: Optional[str] = None,
     from_date: Optional[str] = None,

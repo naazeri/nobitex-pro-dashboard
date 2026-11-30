@@ -30,7 +30,9 @@ from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from nob.arbitrage import build_arbitrage_report
 from nob.db import (
+    get_stablecoin_arbitrage_trades,
     init_db,
     upsert_trades,
     get_trades,
@@ -367,6 +369,12 @@ def api_get_portfolio_charts(
     """Return chart data for Asset Allocation, PnL by Asset, and Timeline."""
     portfolio = api_get_portfolio(from_date=from_date, to_date=to_date, since=since)
     return portfolio.get("charts", {})
+
+
+@app.get("/api/arbitrage")
+def api_get_arbitrage():
+    """Stablecoin arbitrage cycles, summary, learned fee rates and open-cycle break-even."""
+    return build_arbitrage_report(get_stablecoin_arbitrage_trades(), get_market_prices())
 
 
 @app.get("/api/positions")

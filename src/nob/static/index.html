@@ -257,6 +257,14 @@
       </button>
 
       <button 
+        @click="switchTab('arbitrage')" 
+        class="px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-2"
+        :class="activeTab === 'arbitrage' ? 'bg-teal-600 text-white shadow-md shadow-teal-600/30' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'">
+        <span>{{ t('tabArbitrage') }}</span>
+        <span v-if="arbitrage.open_cycles && arbitrage.open_cycles.length" class="w-2 h-2 rounded-full bg-teal-300 animate-pulse"></span>
+      </button>
+
+      <button 
         @click="switchTab('trades')" 
         class="px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-2"
         :class="activeTab === 'trades' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'">
@@ -2615,6 +2623,231 @@
     </div>
 
     <!-- ========================================== -->
+    <!-- TAB: STABLECOIN ARBITRAGE                  -->
+    <!-- ========================================== -->
+    <div v-show="activeTab === 'arbitrage'" class="space-y-5">
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 shadow-sm flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-white">{{ t('arbTitle') }}</h2>
+          <p class="text-xs text-slate-400 mt-1">{{ t('arbSubtitle') }}</p>
+        </div>
+        <!-- Filter Bar -->
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <!-- Scope toggle -->
+          <div class="inline-flex bg-slate-950 border border-slate-800 rounded-lg p-0.5">
+            <button
+              @click="arbOnly = true"
+              class="px-2.5 py-1 rounded-md font-bold transition"
+              :class="arbOnly ? 'bg-teal-600 text-white' : 'text-slate-400 hover:text-white'">
+              {{ t('arbScopeArbOnly') }}
+            </button>
+            <button
+              @click="arbOnly = false"
+              class="px-2.5 py-1 rounded-md font-bold transition"
+              :class="!arbOnly ? 'bg-slate-700 text-white' : 'text-slate-400 hover:text-white'">
+              {{ t('arbScopeAllCycles') }}
+            </button>
+          </div>
+          <!-- Period presets -->
+          <div class="inline-flex bg-slate-950 border border-slate-800 rounded-lg p-0.5">
+            <button
+              v-for="p in ['today', '7d', '30d', 'all']"
+              :key="p"
+              @click="arbFilterPeriod = p"
+              class="px-2.5 py-1 rounded-md font-bold transition"
+              :class="arbFilterPeriod === p ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'">
+              {{ p === 'today' ? t('arbFilterToday') : (p === '7d' ? t('arbFilter7d') : (p === '30d' ? t('arbFilter30d') : t('arbFilterAll'))) }}
+            </button>
+          </div>
+          <!-- Coin filter -->
+          <select v-model="arbFilterCoin" class="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-200 font-bold">
+            <option value="all">{{ t('arbCoinAll') }}</option>
+            <option value="USDC">USDC</option>
+            <option value="DAI">DAI</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Summary KPIs -->
+      <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
+          <div class="text-[11px] text-slate-400">{{ t('arbTotalProfit') }}</div>
+          <div class="text-lg font-bold font-mono bidi-num" :class="filteredArbSummary.total_profit_usdt >= 0 ? 'text-emerald-400' : 'text-rose-400'">{{ filteredArbSummary.total_profit_usdt >= 0 ? '+' : '' }}${{ formatNumber(filteredArbSummary.total_profit_usdt) }}</div>
+        </div>
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
+          <div class="text-[11px] text-slate-400">{{ t('arbCycles') }}</div>
+          <div class="text-lg font-bold font-mono text-white bidi-num">{{ filteredArbSummary.cycles }}</div>
+        </div>
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
+          <div class="text-[11px] text-slate-400">{{ t('arbWinRate') }}</div>
+          <div class="text-lg font-bold font-mono text-white bidi-num">{{ filteredArbSummary.win_rate.toFixed(1) }}%</div>
+        </div>
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
+          <div class="text-[11px] text-slate-400">{{ t('arbAvgProfit') }}</div>
+          <div class="text-lg font-bold font-mono text-white bidi-num">${{ formatNumber(filteredArbSummary.avg_profit_usdt) }}</div>
+        </div>
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
+          <div class="text-[11px] text-slate-400">{{ t('arbBest') }} / {{ t('arbWorst') }}</div>
+          <div class="text-sm font-bold font-mono bidi-num"><span class="text-emerald-400">${{ formatNumber(filteredArbSummary.best_usdt) }}</span> / <span class="text-rose-400">${{ formatNumber(filteredArbSummary.worst_usdt) }}</span></div>
+        </div>
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
+          <div class="text-[11px] text-slate-400">{{ t('arbTotalFees') }}</div>
+          <div class="text-lg font-bold font-mono text-amber-300 bidi-num">${{ formatNumber(filteredArbSummary.total_fees_usdt) }}</div>
+        </div>
+      </div>
+
+      <!-- Open position + calculator -->
+      <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+        <div class="bg-slate-900/80 border border-teal-900/60 rounded-2xl p-4 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-teal-300">{{ t('arbOpenTitle') }}</h3>
+            <span v-if="arbitrage.open_cycles.length" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-500/15 text-teal-300 border border-teal-500/30">
+              <span class="w-1.5 h-1.5 rounded-full bg-teal-400 animate-pulse"></span>
+              {{ t('arbLiveTag') }}
+            </span>
+          </div>
+          <div v-if="!arbitrage.open_cycles.length" class="text-xs text-slate-500 py-4">{{ t('arbNoOpen') }}</div>
+          <div v-for="oc in arbitrage.open_cycles" :key="oc.coin + oc.start" class="space-y-3">
+            <div class="grid grid-cols-2 gap-3 text-xs">
+              <div><div class="text-slate-400">{{ t('arbHeld') }}</div><div class="font-mono font-bold text-white bidi-num">{{ formatNumber(oc.qty_open) }} {{ oc.coin }}</div></div>
+              <div><div class="text-slate-400">{{ t('arbSpent') }}</div><div class="font-mono font-bold text-white bidi-num">${{ formatNumber(oc.net_spent_usdt) }}</div></div>
+              <div v-if="oc.avg_buy_price_usdt"><div class="text-slate-400">{{ t('arbAvgBuy') }}</div><div class="font-mono font-bold text-slate-200 bidi-num">${{ oc.avg_buy_price_usdt.toFixed(5) }}</div></div>
+              <div v-if="oc.effective_cost_per_coin_usdt"><div class="text-slate-400">{{ t('arbEffectiveCost') }}</div><div class="font-mono font-bold text-slate-200 bidi-num">${{ oc.effective_cost_per_coin_usdt.toFixed(5) }}</div></div>
+              <div><div class="text-slate-400">{{ t('arbPaidFees') }}</div><div class="font-mono font-bold text-amber-300 bidi-num">${{ formatNumber(oc.paid_fees_usdt) }}</div></div>
+              <div><div class="text-slate-400">{{ t('arbEstExitFees') }}</div><div class="font-mono font-bold text-amber-300/90 bidi-num">{{ oc.breakeven_rls_exit_fees_usdt != null ? '$' + formatNumber(oc.breakeven_rls_exit_fees_usdt) : '-' }} <span v-if="oc.breakeven_usdt_exit_fees_usdt != null" class="text-slate-500 font-normal">(${{ formatNumber(oc.breakeven_usdt_exit_fees_usdt) }} USDT)</span></div></div>
+              <div><div class="text-slate-400">{{ t('arbBeRls') }}</div><div class="font-mono font-bold text-teal-300"><span v-if="oc.breakeven_rls_price != null"><span class="bidi-num">{{ Math.round(oc.breakeven_rls_price / 10).toLocaleString('en-US') }}</span> {{ t('arbUnitToman') }}</span><span v-else>-</span></div></div>
+              <div><div class="text-slate-400">{{ t('arbBeUsdt') }}</div><div class="font-mono font-bold text-teal-300 bidi-num">{{ oc.breakeven_usdt_price != null ? '$' + oc.breakeven_usdt_price.toFixed(5) : '-' }}</div></div>
+              <div><div class="text-slate-400">{{ t('arbCurrentPrice') }} ({{ t('arbUnitToman') }})</div><div class="font-mono font-bold text-white bidi-num">{{ oc.current_rls_price ? Math.round(oc.current_rls_price / 10).toLocaleString('en-US') : '-' }}</div></div>
+              <div><div class="text-slate-400">{{ t('arbCurrentPrice') }} (USDT)</div><div class="font-mono font-bold text-white bidi-num">{{ oc.current_usdt_price ? oc.current_usdt_price.toFixed(4) : '-' }}</div></div>
+            </div>
+            <div v-if="oc.net_spent_usdt <= 0" class="text-xs text-emerald-400">{{ t('arbAlreadyProfit') }}</div>
+            <div class="grid grid-cols-2 gap-3 text-xs">
+              <div v-if="oc.sell_now_rls" class="bg-slate-950 rounded-lg p-2.5 border border-slate-800">
+                <div class="text-slate-400">{{ t('arbSellNowRls') }}</div>
+                <div class="font-mono font-bold bidi-num mt-0.5" :class="oc.sell_now_rls.profit_usdt >= 0 ? 'text-emerald-400' : 'text-rose-400'">{{ oc.sell_now_rls.profit_usdt >= 0 ? '+' : '' }}${{ formatNumber(oc.sell_now_rls.profit_usdt) }} ({{ oc.sell_now_rls.profit_pct.toFixed(2) }}%)</div>
+              </div>
+              <div v-if="oc.sell_now_usdt" class="bg-slate-950 rounded-lg p-2.5 border border-slate-800">
+                <div class="text-slate-400">{{ t('arbSellNowUsdt') }}</div>
+                <div class="font-mono font-bold bidi-num mt-0.5" :class="oc.sell_now_usdt.profit_usdt >= 0 ? 'text-emerald-400' : 'text-rose-400'">{{ oc.sell_now_usdt.profit_usdt >= 0 ? '+' : '' }}${{ formatNumber(oc.sell_now_usdt.profit_usdt) }} ({{ oc.sell_now_usdt.profit_pct.toFixed(2) }}%)</div>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button @click="arbFillCalc(oc, 'rls')" class="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-teal-600/20 text-teal-300 border border-teal-500/30 hover:bg-teal-600/30 transition">{{ t('arbFillRls') }}</button>
+              <button @click="arbFillCalc(oc, 'usdt')" class="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700 transition">{{ t('arbFillUsdt') }}</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 shadow-sm space-y-3">
+          <h3 class="text-sm font-bold text-white">{{ t('arbCalcTitle') }}</h3>
+          <div class="grid grid-cols-2 gap-3 text-xs">
+            <label class="space-y-1"><span class="text-slate-400">{{ t('arbCalcCoin') }}</span>
+              <select v-model="arbCalc.coin" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-white"><option>USDC</option><option>DAI</option></select></label>
+            <label class="space-y-1"><span class="text-slate-400">{{ t('arbCalcRoute') }}</span>
+              <select v-model="arbCalc.route" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-white"><option value="rls">{{ t('arbRouteRls') }}</option><option value="usdt">{{ t('arbRouteUsdt') }}</option></select></label>
+            <label class="space-y-1"><span class="text-slate-400">{{ t('arbCalcQty') }}</span>
+              <input v-model.number="arbCalc.qty" type="number" step="any" min="0" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-white font-mono" /></label>
+            <label class="space-y-1"><span class="text-slate-400">{{ t('arbCalcCost') }}</span>
+              <input v-model.number="arbCalc.cost" type="number" step="any" min="0" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-white font-mono" /></label>
+            <label class="space-y-1"><span class="text-slate-400">{{ t('arbCalcPrice') }} ({{ arbCalc.route === 'rls' ? t('arbUnitToman') : 'USDT' }})</span>
+              <input v-model.number="arbCalc.price" type="number" step="any" min="0" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-white font-mono" /></label>
+            <label v-if="arbCalc.route === 'rls'" class="space-y-1"><span class="text-slate-400">{{ t('arbCalcRate') }}</span>
+              <input v-model.number="arbCalc.rate" type="number" step="any" min="0" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-white font-mono" /></label>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1">
+            <span class="text-[11px] text-slate-400">{{ t('arbCalcFees') }}</span>
+            <div class="inline-flex bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[11px]">
+              <button
+                @click="applyArbFeePreset('auto')"
+                class="px-2 py-0.5 rounded font-bold transition"
+                :class="arbFeePresetMode === 'auto' ? 'bg-slate-700 text-white' : 'text-slate-400 hover:text-white'">
+                {{ t('arbPresetAuto') }}
+              </button>
+              <button
+                @click="applyArbFeePreset('maker')"
+                class="px-2 py-0.5 rounded font-bold transition"
+                :class="arbFeePresetMode === 'maker' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'">
+                {{ t('arbPresetMaker') }}
+              </button>
+              <button
+                @click="applyArbFeePreset('taker')"
+                class="px-2 py-0.5 rounded font-bold transition"
+                :class="arbFeePresetMode === 'taker' ? 'bg-amber-600 text-white' : 'text-slate-400 hover:text-white'">
+                {{ t('arbPresetTaker') }}
+              </button>
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-3 text-xs">
+            <label class="space-y-1"><span class="text-slate-500">{{ t('arbFeeStableUsdt') }}</span>
+              <input v-model.number="arbCalc.feeStableUsdt" @input="arbFeePresetMode = 'custom'" type="number" step="any" min="0" max="99" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-white font-mono" /></label>
+            <label class="space-y-1"><span class="text-slate-500">{{ t('arbFeeStableRls') }}</span>
+              <input v-model.number="arbCalc.feeStableRls" @input="arbFeePresetMode = 'custom'" type="number" step="any" min="0" max="99" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-white font-mono" /></label>
+            <label class="space-y-1"><span class="text-slate-500">{{ t('arbFeeBuyback') }}</span>
+              <input v-model.number="arbCalc.feeBuyback" @input="arbFeePresetMode = 'custom'" type="number" step="any" min="0" max="99" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-white font-mono" /></label>
+          </div>
+          <div class="grid grid-cols-2 gap-3 text-xs bg-slate-950 border border-slate-800 rounded-xl p-3">
+            <div><div class="text-slate-400">{{ t('arbCalcProfit') }}</div>
+              <div class="text-base font-bold font-mono bidi-num" :class="arbCalcResult.profit >= 0 ? 'text-emerald-400' : 'text-rose-400'">{{ arbCalcResult.profit >= 0 ? '+' : '' }}${{ formatNumber(arbCalcResult.profit) }} ({{ arbCalcResult.pct.toFixed(2) }}%)</div></div>
+            <div><div class="text-slate-400">{{ t('arbCalcBack') }}</div><div class="font-mono font-bold text-white bidi-num">${{ formatNumber(arbCalcResult.back) }}</div></div>
+            <div><div class="text-slate-400">{{ t('arbCalcExitFees') }}</div><div class="font-mono font-bold text-amber-300 bidi-num">${{ formatNumber(arbCalcResult.fees) }}</div></div>
+            <div><div class="text-slate-400">{{ t('arbCalcBe') }}</div><div class="font-mono font-bold text-teal-300"><span v-if="arbCalcResult.breakeven === null">-</span><span v-else-if="arbCalc.route === 'rls'"><span class="bidi-num">{{ Math.round(arbCalcResult.breakeven).toLocaleString('en-US') }}</span> {{ t('arbUnitToman') }}</span><span v-else class="bidi-num">${{ arbCalcResult.breakeven.toFixed(5) }}</span></div></div>
+          </div>
+          <p class="text-[11px] text-slate-500">{{ t('arbNote') }}</p>
+        </div>
+      </div>
+
+      <!-- History -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl shadow-sm overflow-hidden">
+        <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+          <span class="text-sm font-bold text-white">{{ t('arbHistory') }}</span>
+          <span class="text-xs text-slate-400 font-mono bidi-num">{{ filteredArbCycles.length }}</span>
+        </div>
+        <div v-if="!filteredArbCycles.length" class="p-6 text-center text-xs text-slate-500">{{ t('arbNoCycles') }}</div>
+        <div v-else class="overflow-x-auto">
+          <table class="w-full text-xs text-start">
+            <thead class="bg-slate-950 text-slate-400">
+              <tr>
+                <th class="py-2 px-4 text-start">{{ t('arbColCoin') }}</th>
+                <th class="py-2 px-4 text-start">{{ t('arbColRoute') }}</th>
+                <th class="py-2 px-4 text-start">{{ t('arbColStart') }}</th>
+                <th class="py-2 px-4 text-start">{{ t('arbColDuration') }}</th>
+                <th class="py-2 px-4 text-start">{{ t('arbColPrices') }}</th>
+                <th class="py-2 px-4 text-start">{{ t('arbColVolume') }}</th>
+                <th class="py-2 px-4 text-start">{{ t('arbColFees') }}</th>
+                <th class="py-2 px-4 text-start">{{ t('arbColProfit') }}</th>
+                <th class="py-2 px-4 text-start">{{ t('arbColPct') }}</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/60">
+              <tr v-for="c in filteredArbCycles" :key="c.coin + c.start" class="hover:bg-slate-800/30">
+                <td class="py-2 px-4 font-bold text-white">{{ c.coin }}</td>
+                <td class="py-2 px-4 whitespace-nowrap">
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border"
+                    :class="c.is_arbitrage ? 'bg-teal-500/15 text-teal-300 border-teal-500/30' : 'bg-slate-800 text-slate-400 border-slate-700'">
+                    {{ arbRouteLabel(c) }}
+                  </span>
+                </td>
+                <td class="py-2 px-4 text-slate-300 whitespace-nowrap"><span class="bidi-num">{{ formatTimestamp(c.start) }}</span></td>
+                <td class="py-2 px-4 text-slate-300 whitespace-nowrap">{{ arbDuration(c.duration_minutes) }}</td>
+                <td class="py-2 px-4 text-slate-300 font-mono whitespace-nowrap text-[11px]">
+                  <span class="bidi-num">
+                    {{ c.avg_buy_price_usdt ? '$' + c.avg_buy_price_usdt.toFixed(4) : '-' }}
+                    →
+                    {{ c.avg_sell_price_rls ? Math.round(c.avg_sell_price_rls / 10).toLocaleString('en-US') : (c.avg_sell_price_usdt ? '$' + c.avg_sell_price_usdt.toFixed(4) : '-') }}
+                  </span>
+                </td>
+                <td class="py-2 px-4 text-slate-300 font-mono"><span class="bidi-num">${{ formatNumber(c.volume_usdt) }}</span></td>
+                <td class="py-2 px-4 text-amber-300 font-mono"><span class="bidi-num">${{ formatNumber(c.fees_usdt) }}</span></td>
+                <td class="py-2 px-4 font-mono font-bold" :class="c.profit_usdt >= 0 ? 'text-emerald-400' : 'text-rose-400'"><span class="bidi-num">{{ c.profit_usdt >= 0 ? '+' : '' }}${{ formatNumber(c.profit_usdt) }}</span></td>
+                <td class="py-2 px-4 font-mono" :class="c.profit_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'"><span class="bidi-num">{{ c.profit_pct.toFixed(2) }}%</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================== -->
     <!-- TAB 4: TRADE HISTORY (تاریخچه معاملات)     -->
     <!-- ========================================== -->
     <div v-show="activeTab === 'trades'" class="space-y-4">
@@ -4210,7 +4443,7 @@
   <!-- Main Vue 3 Application -->
   <script type="module">
     import { createApp, ref, reactive, computed, onMounted, onUnmounted, nextTick, watch } from '/static/vendor/vue.esm-browser.prod.js';
-    import { TRANSLATIONS, formatDate } from '/static/i18n.js?v=2.2.1';
+    import { TRANSLATIONS, formatDate } from '/static/i18n.js?v=2.3.1';
     import { fetchJson, createLatestRequestGuard } from '/static/js/api.js?v=2.2.0';
     import {
       getTehranNow,
@@ -4266,7 +4499,7 @@
         const initialTo = isValidIsoDate(rawInitialTo) ? rawInitialTo : '';
 
         const currentLang = ref(localStorage.getItem('nob_lang') || 'en');
-        const activeTab = ref(['spot', 'margin', 'orders', 'chart', 'calendar', 'trades'].includes(initialTab) ? initialTab : 'spot');
+        const activeTab = ref(['spot', 'margin', 'orders', 'chart', 'calendar', 'trades', 'arbitrage'].includes(initialTab) ? initialTab : 'spot');
         const spotDatePreset = ref((initialFrom || initialTo) ? 'custom' : 'all');
         const spotDateFrom = ref(initialFrom);
         const spotDateTo = ref(initialTo);
@@ -4333,6 +4566,292 @@
           }
         }
 
+        // ---------- Arbitrage tab ----------
+        const arbitrage = ref({
+          summary: { cycles: 0, wins: 0, win_rate: 0, total_profit_usdt: 0, avg_profit_usdt: 0, best_usdt: 0, worst_usdt: 0, total_fees_usdt: 0 },
+          arbitrage_summary: { cycles: 0, wins: 0, win_rate: 0, total_profit_usdt: 0, avg_profit_usdt: 0, best_usdt: 0, worst_usdt: 0, total_fees_usdt: 0 },
+          cycles: [],
+          open_cycles: [],
+          fees: { stable_usdt: 0.001, stable_rls: 0.00125, usdt_rls: 0.00125 },
+          fee_presets: {
+            maker: { stable_usdt: 0.0008, stable_rls: 0.00125, usdt_rls: 0.00125 },
+            taker: { stable_usdt: 0.001, stable_rls: 0.00175, usdt_rls: 0.00175 },
+          },
+          market: {},
+        });
+        let arbitrageLoadedOnce = false;
+        let arbSuppressAutoPrice = false;
+        const arbOnly = ref(true);
+        const arbFilterPeriod = ref('all');
+        const arbFilterCoin = ref('all');
+        const arbFeePresetMode = ref('auto');
+        const arbCalc = reactive({
+          coin: 'USDC', route: 'rls', qty: 0, cost: 0, price: 0, rate: 0,
+          feeStableUsdt: 0.1, feeStableRls: 0.125, feeBuyback: 0.125,
+        });
+
+        function clampFeeFrac(pct) {
+          return Math.min(Math.max((Number(pct) || 0) / 100, 0), 0.9999);
+        }
+
+        function arbMarketPriceFor(coin, route) {
+          const m = arbitrage.value?.market || {};
+          const key = `${String(coin || 'USDC').toLowerCase()}_${route === 'rls' ? 'rls' : 'usdt'}`;
+          const raw = Number(m[key]) || 0;
+          if (!raw) return 0;
+          return route === 'rls' ? Math.round(raw / 10) : +raw.toFixed(4);
+        }
+
+        function applyArbFeePreset(mode) {
+          arbFeePresetMode.value = mode;
+          const src = mode === 'maker'
+            ? (arbitrage.value?.fee_presets?.maker || arbitrage.value?.fees)
+            : (mode === 'taker'
+              ? (arbitrage.value?.fee_presets?.taker || arbitrage.value?.fees)
+              : arbitrage.value?.fees);
+          if (!src) return;
+          arbCalc.feeStableUsdt = +((Number(src.stable_usdt) || 0) * 100).toFixed(4);
+          arbCalc.feeStableRls = +((Number(src.stable_rls) || 0) * 100).toFixed(4);
+          arbCalc.feeBuyback = +((Number(src.usdt_rls) || 0) * 100).toFixed(4);
+        }
+
+        function recomputeArbitrageOpenCycles() {
+          const openList = arbitrage.value?.open_cycles;
+          if (!Array.isArray(openList) || openList.length === 0) return;
+          const m = arbitrage.value?.market || {};
+          const fees = arbitrage.value?.fees || {};
+          const fSU = Math.min(Math.max(Number(fees.stable_usdt) || 0, 0), 0.9999);
+          const fSR = Math.min(Math.max(Number(fees.stable_rls) || 0, 0), 0.9999);
+          const fB = Math.min(Math.max(Number(fees.usdt_rls) || 0, 0), 0.9999);
+          const usdtRls = Number(m.usdt_rls) || 0;
+
+          for (const oc of openList) {
+            const cLower = String(oc.coin || '').toLowerCase();
+            const rlsPrice = Number(m[`${cLower}_rls`]) || Number(oc.current_rls_price) || 0;
+            const usdtPrice = Number(m[`${cLower}_usdt`]) || Number(oc.current_usdt_price) || 0;
+            const qty = Number(oc.qty_open) || 0;
+            const spent = Number(oc.net_spent_usdt) || 0;
+
+            oc.current_rls_price = rlsPrice;
+            oc.current_usdt_price = usdtPrice;
+
+            if (qty > 0) {
+              if (spent <= 0) {
+                oc.breakeven_usdt_price = 0;
+                oc.breakeven_rls_price = usdtRls > 0 ? 0 : null;
+                oc.breakeven_rls_exit_fees_usdt = 0;
+                oc.breakeven_usdt_exit_fees_usdt = 0;
+              } else {
+                const beUsdt = spent / (qty * (1 - fSU));
+                oc.breakeven_usdt_price = +beUsdt.toFixed(6);
+                oc.breakeven_usdt_exit_fees_usdt = +(qty * beUsdt * fSU).toFixed(4);
+                if (usdtRls > 0) {
+                  const beRls = (spent * usdtRls / (1 - fB)) / (qty * (1 - fSR));
+                  oc.breakeven_rls_price = +beRls.toFixed(2);
+                  const grossRls = qty * beRls;
+                  const sellFeeRls = grossRls * fSR;
+                  const usdtGrossBe = (grossRls - sellFeeRls) / usdtRls;
+                  oc.breakeven_rls_exit_fees_usdt = +((sellFeeRls / usdtRls) + (usdtGrossBe * fB)).toFixed(4);
+                }
+              }
+
+              if (rlsPrice > 0 && usdtRls > 0) {
+                const gross = qty * rlsPrice;
+                const sellFee = gross * fSR;
+                const usdtGross = (gross - sellFee) / usdtRls;
+                const buyback = usdtGross * fB;
+                const back = usdtGross - buyback;
+                const profit = back - spent;
+                oc.sell_now_rls = {
+                  usdt_back: +back.toFixed(4),
+                  fees_usdt: +((sellFee / usdtRls) + buyback).toFixed(4),
+                  profit_usdt: +profit.toFixed(4),
+                  profit_pct: spent > 0 ? +((profit / spent) * 100).toFixed(4) : 0,
+                };
+              }
+              if (usdtPrice > 0) {
+                const gross = qty * usdtPrice;
+                const sellFee = gross * fSU;
+                const back = gross - sellFee;
+                const profit = back - spent;
+                oc.sell_now_usdt = {
+                  usdt_back: +back.toFixed(4),
+                  fees_usdt: +sellFee.toFixed(4),
+                  profit_usdt: +profit.toFixed(4),
+                  profit_pct: spent > 0 ? +((profit / spent) * 100).toFixed(4) : 0,
+                };
+              }
+            }
+          }
+        }
+
+        async function fetchArbitrage() {
+          try {
+            const data = await fetchJson('/api/arbitrage');
+            arbitrage.value = data;
+            const first = !arbitrageLoadedOnce;
+            arbitrageLoadedOnce = true;
+            if (first) {
+              applyArbFeePreset('auto');
+              arbCalc.rate = Math.round((data.market?.usdt_rls || 0) / 10);
+              if (data.open_cycles && data.open_cycles.length) {
+                arbFillCalc(data.open_cycles[0], 'rls');
+              } else {
+                arbCalc.price = arbMarketPriceFor(arbCalc.coin, arbCalc.route);
+              }
+            }
+          } catch (e) {
+            console.error('Failed to fetch arbitrage data:', e);
+          }
+        }
+
+        function arbFillCalc(oc, targetRoute = 'rls') {
+          arbSuppressAutoPrice = true;
+          try {
+            arbCalc.coin = oc.coin;
+            arbCalc.qty = oc.qty_open;
+            arbCalc.cost = Math.max(0, oc.net_spent_usdt);
+            arbCalc.route = targetRoute === 'usdt' ? 'usdt' : 'rls';
+            if (arbCalc.route === 'rls') {
+              arbCalc.price = oc.current_rls_price ? Math.round(oc.current_rls_price / 10) : arbMarketPriceFor(oc.coin, 'rls');
+            } else {
+              arbCalc.price = oc.current_usdt_price ? +Number(oc.current_usdt_price).toFixed(4) : arbMarketPriceFor(oc.coin, 'usdt');
+            }
+            if (arbitrage.value.market?.usdt_rls) {
+              arbCalc.rate = Math.round(arbitrage.value.market.usdt_rls / 10);
+            }
+          } finally {
+            nextTick(() => {
+              arbSuppressAutoPrice = false;
+            });
+          }
+        }
+
+        watch(() => arbCalc.route, (newRoute) => {
+          if (arbSuppressAutoPrice) return;
+          const livePrice = arbMarketPriceFor(arbCalc.coin, newRoute);
+          if (livePrice > 0) {
+            arbCalc.price = livePrice;
+          } else {
+            arbCalc.price = newRoute === 'rls' ? (Number(arbCalc.rate) || 0) : 1.0;
+          }
+        });
+
+        watch(() => arbCalc.coin, (newCoin) => {
+          if (arbSuppressAutoPrice) return;
+          const livePrice = arbMarketPriceFor(newCoin, arbCalc.route);
+          if (livePrice > 0) {
+            arbCalc.price = livePrice;
+          }
+        });
+
+        const filteredArbCycles = computed(() => {
+          const list = Array.isArray(arbitrage.value?.cycles) ? arbitrage.value.cycles : [];
+          const todayIso = formatDateIsoTehran();
+          let cutoffIso = '';
+          if (arbFilterPeriod.value === 'today') cutoffIso = todayIso;
+          else if (arbFilterPeriod.value === '7d') cutoffIso = getTehranDateOffsetIso(-6);
+          else if (arbFilterPeriod.value === '30d') cutoffIso = getTehranDateOffsetIso(-29);
+
+          return list.filter((c) => {
+            if (arbOnly.value && !c.is_arbitrage) return false;
+            if (arbFilterCoin.value !== 'all' && c.coin !== arbFilterCoin.value) return false;
+            if (cutoffIso && c.date_irst && c.date_irst < cutoffIso) return false;
+            return true;
+          });
+        });
+
+        const filteredArbSummary = computed(() => {
+          const list = filteredArbCycles.value;
+          const count = list.length;
+          if (count === 0) {
+            return {
+              cycles: 0, wins: 0, win_rate: 0, total_profit_usdt: 0,
+              avg_profit_usdt: 0, best_usdt: 0, worst_usdt: 0, total_fees_usdt: 0,
+            };
+          }
+          let wins = 0;
+          let totalProfit = 0;
+          let totalFees = 0;
+          let best = -Infinity;
+          let worst = Infinity;
+          for (const c of list) {
+            const p = Number(c.profit_usdt) || 0;
+            if (p > 0) wins++;
+            totalProfit += p;
+            totalFees += Number(c.fees_usdt) || 0;
+            if (p > best) best = p;
+            if (p < worst) worst = p;
+          }
+          return {
+            cycles: count,
+            wins,
+            win_rate: (wins / count) * 100,
+            total_profit_usdt: +totalProfit.toFixed(4),
+            avg_profit_usdt: +(totalProfit / count).toFixed(4),
+            best_usdt: +best.toFixed(4),
+            worst_usdt: +worst.toFixed(4),
+            total_fees_usdt: +totalFees.toFixed(4),
+          };
+        });
+
+        function arbRouteLabel(c) {
+          if (!c.is_arbitrage) return t('arbRouteLabelHold');
+          if (c.route_type === 'usdt_to_rls') return t('arbRouteLabelUsdtToRls');
+          if (c.route_type === 'rls_to_usdt') return t('arbRouteLabelRlsToUsdt');
+          return t('arbRouteLabelHold');
+        }
+
+        function arbDuration(minutes) {
+          const m = Math.round(minutes || 0);
+          if (m < 60) return `${m} ${t('arbMinutes')}`;
+          const h = Math.floor(m / 60);
+          const remM = m % 60;
+          if (h < 48) {
+            return remM > 0
+              ? `${h} ${t('arbHours')} ${remM} ${t('arbMinutes')}`
+              : `${h} ${t('arbHours')}`;
+          }
+          const d = Math.floor(h / 24);
+          const remH = h % 24;
+          return remH > 0
+            ? `${d} ${t('arbDays')} ${remH} ${t('arbHours')}`
+            : `${d} ${t('arbDays')}`;
+        }
+
+        const arbCalcResult = computed(() => {
+          const qty = Math.max(0, Number(arbCalc.qty) || 0);
+          const cost = Math.max(0, Number(arbCalc.cost) || 0);
+          const price = Math.max(0, Number(arbCalc.price) || 0);
+          const rate = Math.max(0, Number(arbCalc.rate) || 0);
+          const fSU = clampFeeFrac(arbCalc.feeStableUsdt);
+          const fSR = clampFeeFrac(arbCalc.feeStableRls);
+          const fB = clampFeeFrac(arbCalc.feeBuyback);
+          const gross = qty * price;
+          let back = 0;
+          let fees = 0;
+          let breakeven = null;
+          if (arbCalc.route === 'rls') {
+            const sellFee = gross * fSR;
+            const usdtGross = rate > 0 ? (gross - sellFee) / rate : 0;
+            const buyback = usdtGross * fB;
+            back = usdtGross - buyback;
+            fees = (rate > 0 ? sellFee / rate : 0) + buyback;
+            if (qty > 0 && rate > 0) {
+              breakeven = cost <= 0 ? 0 : (cost * rate / (1 - fB)) / (qty * (1 - fSR));
+            }
+          } else {
+            const sellFee = gross * fSU;
+            back = gross - sellFee;
+            fees = sellFee;
+            if (qty > 0) {
+              breakeven = cost <= 0 ? 0 : cost / (qty * (1 - fSU));
+            }
+          }
+          const profit = back - cost;
+          return { back, fees, profit, pct: cost > 0 ? (profit / cost) * 100 : 0, breakeven };
+        });
+
         function switchTab(tab) {
           activeTab.value = tab;
           if (tab === 'spot') {
@@ -4357,6 +4876,8 @@
             if (!ordersLoadedOnce) {
               fetchOpenOrders();
             }
+          } else if (tab === 'arbitrage') {
+            fetchArbitrage();
           }
         }
 
@@ -5424,6 +5945,9 @@
                   if (ordersLoadedOnce || activeTab.value === 'orders') {
                     fetchOpenOrders(true);
                   }
+                  if (arbitrageLoadedOnce || activeTab.value === 'arbitrage') {
+                    fetchArbitrage();
+                  }
                 }
               } catch (pollErr) {
                 consecutiveErrors += 1;
@@ -5527,6 +6051,9 @@
               fetchTrades();
               fetchPortfolio();
               fetchStats();
+              if (arbitrageLoadedOnce || activeTab.value === 'arbitrage') {
+                fetchArbitrage();
+              }
             }
           },
         });
@@ -5656,6 +6183,28 @@
                   o.distance_percent = Number((((ordPrice - stat.latest) / stat.latest) * 100).toFixed(2));
                 }
               }
+            }
+          }
+
+          // 5. Update Arbitrage live prices & open-position break-even/sell-now metrics
+          if (arbitrageLoadedOnce && arbitrage.value && arbitrage.value.market) {
+            const arbKeys = [
+              ['usdt-rls', 'usdt_rls'],
+              ['usdc-rls', 'usdc_rls'],
+              ['usdc-usdt', 'usdc_usdt'],
+              ['dai-rls', 'dai_rls'],
+              ['dai-usdt', 'dai_usdt'],
+            ];
+            let arbChanged = false;
+            for (const [wsKey, mKey] of arbKeys) {
+              const stat = statsMap[wsKey];
+              if (stat && stat.latest > 0) {
+                arbitrage.value.market[mKey] = stat.latest;
+                arbChanged = true;
+              }
+            }
+            if (arbChanged) {
+              recomputeArbitrageOpenCycles();
             }
           }
         }
@@ -5997,6 +6546,8 @@
             fetchCalendarData();
           } else if (activeTab.value === 'orders') {
             fetchOpenOrders();
+          } else if (activeTab.value === 'arbitrage') {
+            fetchArbitrage();
           } else if (activeTab.value === 'chart') {
             nextTick(() => {
               initTradingViewChart();
@@ -6830,7 +7381,7 @@
 
           // 1. Tab
           const tab = params.get('tab');
-          if (['spot', 'margin', 'orders', 'chart', 'calendar', 'trades'].includes(tab)) {
+          if (['spot', 'margin', 'orders', 'chart', 'calendar', 'trades', 'arbitrage'].includes(tab)) {
             activeTab.value = tab;
           }
 
@@ -7071,6 +7622,8 @@
               fetchCalendarData();
             } else if (activeTab.value === 'orders' && !ordersLoadedOnce) {
               fetchOpenOrders();
+            } else if (activeTab.value === 'arbitrage') {
+              fetchArbitrage();
             }
           } finally {
             nextTick(() => {
@@ -7149,6 +7702,19 @@
           t,
           activeTab,
           switchTab,
+          arbitrage,
+          arbOnly,
+          arbFilterPeriod,
+          arbFilterCoin,
+          arbFeePresetMode,
+          filteredArbCycles,
+          filteredArbSummary,
+          applyArbFeePreset,
+          arbRouteLabel,
+          arbCalc,
+          arbCalcResult,
+          arbFillCalc,
+          arbDuration,
           spotDatePreset,
           spotDateFrom,
           spotDateTo,
