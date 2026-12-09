@@ -251,6 +251,8 @@ export const TRANSLATIONS = {
     kpiBestMarginTradeSub: "Highest profit leveraged trade",
     kpiMarginFees: "Total Fees Paid",
     kpiMarginFeesSub: "Open + Close + Auto-renewal fees",
+    kpiMarginMarketUsdt: "Tether market",
+    kpiMarginMarketIrt: "Toman market",
 
     // Positions Tables
     secOpenPositions: "Open Positions",
@@ -785,6 +787,8 @@ export const TRANSLATIONS = {
     kpiBestMarginTradeSub: "بیشترین سود کسب‌شده در یک موقعیت",
     kpiMarginFees: "مجموع کارمزد پرداختی",
     kpiMarginFeesSub: "کارمزد باز کردن + بستن + تمدید خودکار",
+    kpiMarginMarketUsdt: "بازار تتری",
+    kpiMarginMarketIrt: "بازار تومانی",
 
     // Positions Tables
     secOpenPositions: "موقعیت‌های باز",

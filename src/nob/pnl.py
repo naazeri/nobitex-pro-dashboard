@@ -745,8 +745,9 @@ def calculate_positions_summary(
 ) -> Dict[str, Any]:
     """
     Summarize leveraged positions (معاملات تعهدی) from Nobitex /positions/list using Decimal arithmetic.
-    Includes comprehensive fee accounting: opening fee, closing fee, and auto-renewal (extension) fee.
-    Uses live cached /margin/markets/list fee rates when falling back to estimation.
+    Includes opening fee, closing fee, and auto-renewal (extension) fee.
+    Open/close fees use matched margin trades, then live /margin/markets/list rates.
+    Extension is periods times the observed per-8h amount only; a missing snapshot is zero.
     """
     if market_stats is None:
         market_stats = {}
@@ -797,7 +798,6 @@ def calculate_positions_summary(
 
     default_rate_rls = Decimal("0.00125")
     default_rate_usdt = Decimal("0.0008")
-    default_ext_rate = Decimal("0.00033333")
 
     for raw_p in positions:
         p = dict(raw_p)
@@ -819,15 +819,11 @@ def calculate_positions_summary(
             if m_cfg is None and dst in ("rls", "irr"):
                 m_cfg = margin_markets.get(f"{src}IRT")
         rate = default_rate_rls if dst == "rls" else default_rate_usdt
-        ext_rate = default_ext_rate
         if isinstance(m_cfg, dict):
             fee_key = "buyPositionFeeRate" if side == "buy" else "sellPositionFeeRate"
             live_rate = D(m_cfg.get(fee_key))
             if live_rate > ZERO:
                 rate = live_rate
-            live_ext = D(m_cfg.get("extensionFeeRate") or m_cfg.get("renewalFeeRate"))
-            if live_ext > ZERO:
-                ext_rate = live_ext
 
         # --- 1. Opening Fee ---
         opened_at = p.get("opened_at")
@@ -869,10 +865,13 @@ def calculate_positions_summary(
             close_fee = val_exit * rate
 
         # --- 3. Extension / Auto-Renewal Fee ---
-        # Note: On Open positions, Nobitex `/positions/list` reports `extensionFee` as the per-8h fee rate,
-        # charged separately as `tp='fee'` wallet deductions every 8h; neither Open `unrealizedPNL` nor
-        # closed `PNL` deducts extension fees, while trading open/close fees and poolPNLShare ARE already
-        # deducted inside Nobitex's PNL / unrealizedPNL.
+        # On Open positions, Nobitex `/positions/list` reports `extensionFee` as the current
+        # per-8h amount (not a lifetime total). Closed positions return `extensionFee` as 0, so
+        # the amount captured while open is kept in `extension_fee_per_period`.
+        # Nobitex's 8h rate is variable and is zero when the delegation pool still has capacity,
+        # and past positions do not replay that history. Never invent a flat rate when the
+        # per-period amount was never observed. Open/close trading fees and poolPNLShare are
+        # already inside Nobitex PNL / unrealizedPNL; only this extension total is deducted.
         api_ext_val = D(p.get("extension_fee") if p.get("extension_fee") not in (None, "") else p.get("extensionFee"))
         saved_per_period = D(p.get("extension_fee_per_period"))
         ext_fee_per_period = api_ext_val if (status == "Open" and api_ext_val > ZERO) else saved_per_period
@@ -891,7 +890,7 @@ def calculate_positions_summary(
                 ext_fee = max(ZERO, api_ext_val)
         else:
             ext_fee = api_ext_val
-            if ext_fee <= ZERO and closed_at and opened_at:
+            if ext_fee <= ZERO and saved_per_period > ZERO and closed_at and opened_at:
                 try:
                     t_o = datetime.datetime.fromisoformat(str(opened_at).replace("Z", "+00:00"))
                     t_c = datetime.datetime.fromisoformat(str(closed_at).replace("Z", "+00:00"))
@@ -901,11 +900,7 @@ def calculate_positions_summary(
                         t_c = t_c.replace(tzinfo=datetime.timezone.utc)
                     dur_hours = max(0.0, (t_c - t_o).total_seconds() / 3600.0)
                     periods = Decimal(int(dur_hours // 8))
-                    if saved_per_period > ZERO:
-                        ext_fee = periods * saved_per_period
-                    else:
-                        liability = collat * max(ZERO, lev - ONE)
-                        ext_fee = periods * ext_rate * liability
+                    ext_fee = periods * saved_per_period
                 except Exception:
                     ext_fee = ZERO
 

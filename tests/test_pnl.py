@@ -253,6 +253,11 @@ def test_adr003_margin_no_double_deduction_and_non_mutation():
     assert active_102["extension_fee_per_period"] == 500000
     assert active_102["extension_fee"] == 1500000
 
+    closed_103 = next(p for p in res1["past"] if p["id"] == 103)
+    # No saved per-period amount, so a flat-rate extension must not be invented.
+    assert closed_103["extension_fee"] == 0.0
+    assert closed_103["net_pnl"] == 5.0
+
 
 def test_closed_position_uses_preserved_extension_fee_per_period():
     positions = [
@@ -279,6 +284,34 @@ def test_closed_position_uses_preserved_extension_fee_per_period():
     assert pos["extension_fee_per_period"] == 672000
     assert pos["extension_fee"] == 14 * 672000  # 9,408,000 RLS exact
     assert pos["net_pnl"] == round(98947148.09 - 9408000)
+
+
+def test_closed_position_without_saved_extension_is_not_estimated():
+    """A long closed position must not invent extension fees from a flat rate."""
+    positions = [
+        {
+            "id": 9001,
+            "status": "Closed",
+            "side": "buy",
+            "src_currency": "BTC",
+            "dst_currency": "USDT",
+            "leverage": 6.0,
+            "collateral": 285.25,
+            "entry_price": 60000.0,
+            "exit_price": 58000.0,
+            "pnl": -8.9815,
+            "pool_pnl_share": 0.0,
+            "extension_fee": 0.0,
+            "opened_at": "2026-09-18T21:36:11+00:00",
+            "closed_at": "2026-10-17T21:38:08+00:00",  # ~29 days, many 8h periods
+        }
+    ]
+    res = calculate_positions_summary(positions, _prices())
+    pos = res["past"][0]
+    assert pos["extension_fee"] == 0.0
+    assert pos["net_pnl"] == -8.9815
+    assert res["summary"]["total_extension_fees_usdt"] == 0.0
+    assert res["summary"]["total_realized_pnl_usdt"] == -8.98
 
 
 def test_adr013_equity_curve_single_pass_spot_isolation():

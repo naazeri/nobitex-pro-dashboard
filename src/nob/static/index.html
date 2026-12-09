@@ -1014,8 +1014,10 @@
           <div class="text-2xl font-bold font-mono tracking-tight" :class="positionsSummary.total_realized_pnl_usdt >= 0 ? 'text-emerald-400' : 'text-rose-400'">
             <span class="bidi-num">{{ formatSignedCurrency(positionsSummary.total_realized_pnl_usdt) }}</span>
           </div>
-          <div class="text-xs font-mono mt-1 font-semibold" :class="positionsSummary.total_realized_pnl_irt >= 0 ? 'text-emerald-400' : 'text-rose-400'">
-            <span class="bidi-num">{{ positionsSummary.total_realized_pnl_irt ? (positionsSummary.total_realized_pnl_irt >= 0 ? '+' : '-') + formatToman(Math.abs(positionsSummary.total_realized_pnl_irt)) + ' ' + (currentLang === 'fa' ? 'تومان' : 'IRT') : '' }}</span>
+          <div class="text-[10px] text-slate-500 mt-0.5">{{ t('kpiMarginMarketUsdt') }}</div>
+          <div class="text-xs font-mono mt-1 font-semibold" v-if="positionsSummary.total_realized_pnl_irt" :class="positionsSummary.total_realized_pnl_irt >= 0 ? 'text-emerald-400' : 'text-rose-400'">
+            <span class="bidi-num">{{ (positionsSummary.total_realized_pnl_irt >= 0 ? '+' : '-') + formatToman(Math.abs(positionsSummary.total_realized_pnl_irt)) + ' ' + (currentLang === 'fa' ? 'تومان' : 'IRT') }}</span>
+            <span class="text-[10px] font-sans font-medium text-slate-500"> · {{ t('kpiMarginMarketIrt') }}</span>
           </div>
         </div>
 
@@ -1028,8 +1030,10 @@
           <div class="text-2xl font-bold font-mono text-slate-200 tracking-tight">
             <span class="bidi-num">${{ formatCurrency(positionsSummary.total_fees_usdt) }}</span>
           </div>
+          <div class="text-[10px] text-slate-500 mt-0.5">{{ t('kpiMarginMarketUsdt') }}</div>
           <div class="text-xs font-mono mt-1 text-slate-400 font-semibold" v-if="positionsSummary.total_fees_irt">
             <span class="bidi-num">{{ formatToman(positionsSummary.total_fees_irt) }} {{ currentLang === 'fa' ? 'تومان' : 'IRT' }}</span>
+            <span class="text-[10px] font-sans font-medium text-slate-500"> · {{ t('kpiMarginMarketIrt') }}</span>
           </div>
           <div class="text-[10px] text-slate-500 mt-1 truncate" :title="t('kpiMarginFeesSub')">
             {{ t('kpiMarginFeesSub') }}
