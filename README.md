@@ -10,7 +10,7 @@
 [![Offline First](https://img.shields.io/badge/architecture-offline--first-success.svg)](#privacy--security)
 [![Architecture Log](https://img.shields.io/badge/architecture-ADR%20Log-blueviolet.svg)](DECISIONS.md)
 
-[🇮🇷 **مطالعه به زبان فارسی (Persian README)**](README.fa.md) · [Features](#-key-features) · [Quickstart](#-quickstart) · [Decisions Log](DECISIONS.md) · [Security](#-privacy--security)
+[🇮🇷 **مطالعه به زبان فارسی (Persian README)**](README.fa.md) · [Screenshots](#-screenshots) · [Features](#-key-features) · [Quickstart](#-quickstart) · [Decisions Log](DECISIONS.md) · [Security](#-privacy--security)
 
 </div>
 
@@ -21,6 +21,41 @@
 **Nobitex Portfolio & Trades Dashboard** is a standalone, local-first web application designed for active traders on the Nobitex cryptocurrency exchange. It turns raw order and trade history into actionable intelligence through interactive risk management tools, visual PnL calendars, an equity curve, position sizing calculators, professional TradingView charting, and a discipline-focused trading journal.
 
 Designed from the ground up to be **100% offline-ready and private**: your trading data and API secrets never leave your local machine.
+
+---
+
+## 📸 Screenshots
+
+> All screenshots below use synthetic demo data.
+
+### Spot Portfolio & Equity Curve (with BTC Benchmark)
+![Spot Portfolio Overview](docs/screenshots/spot-portfolio.png)
+
+### Asset Allocation & Spot Holdings (WAC & True Net PnL)
+![Asset Allocation and Spot Holdings](docs/screenshots/spot-holdings.png)
+
+### Futures / Margin & Liquidation Risk Radar
+![Margin Positions and Liquidation Risk Radar](docs/screenshots/margin-risk-radar.png)
+
+<details>
+<summary><strong>More Screenshots: Open Orders, Offline TradingView Chart, Daily PnL Calendar, Stablecoin Arbitrage &amp; Trading Journal</strong></summary>
+
+#### Nobitex Open Orders Management
+![Open Orders Tab](docs/screenshots/open-orders.png)
+
+#### Offline TradingView Advanced Charting (v28)
+![Offline TradingView Chart](docs/screenshots/tradingview-chart.png)
+
+#### Daily PnL Calendar (Gregorian &amp; Jalali)
+![Daily PnL Calendar](docs/screenshots/pnl-calendar.png)
+
+#### Stablecoin Arbitrage &amp; Break-Even Calculator
+![Stablecoin Arbitrage Tab](docs/screenshots/stablecoin-arbitrage.png)
+
+#### Trading Journal &amp; Strategy Playbook
+![Trading Journal and Strategy Playbook](docs/screenshots/trades-journal.png)
+
+</details>
 
 ---
 
@@ -79,7 +114,11 @@ Designed from the ground up to be **100% offline-ready and private**: your tradi
 - **Net Amount Tracking:** Dedicated `Net Amount` column (`Amount - Fee` for buys, dash for sells) showing exact net coins acquired.
 - **Strategy Analytics Bar:** Filter trade history by any tag with one click to discover which setups generate real profit.
 
-### 9. 🖥️ Widescreen & High-Resolution Layout (1920px)
+### 9. 💱 Stablecoin Arbitrage & Break-Even Calculator
+- **Cycle Detection (`USDT` ↔ `USDC`/`DAI` ↔ `IRT`):** Automatically detects complete stablecoin arbitrage cycles from first buy until remaining dust (`<= 1` coin) and computes true profit in USDT after entry, exit, and buy-back fees (`ADR-016`).
+- **Live Break-Even & Sell Calculator:** Shows exact break-even exit prices (in both Toman and USDT) for any open `USDC`/`DAI` position with live WebSocket prices and **Auto / Maker / Taker** fee presets learned from your recent trades.
+
+### 10. 🖥️ Widescreen & High-Resolution Layout (1920px)
 - **Widescreen Optimized:** Expanded container max-width to `1920px` (`max-w-[1920px]`), utilizing large 2K, 4K, and Ultrawide monitors without cramped columns.
 - **Roomy Modals:** Expanded modal widths (`max-w-5xl` = 1024px) for comfortable multi-column ledger viewing.
 - **BiDi Numerical Isolation:** CSS `.bidi-num` and Canvas 2D LTR enforcement ensure negative amounts, percentages, and currencies are never inverted in RTL mode.
@@ -95,8 +134,8 @@ Designed from the ground up to be **100% offline-ready and private**: your tradi
 ### 1. Clone & Install
 
 ```bash
-git clone https://github.com/<your-username>/nob-api.git
-cd nob-api
+git clone https://github.com/naazeri/nobitex-pro-dashboard.git
+cd nobitex-pro-dashboard
 ```
 
 Install dependencies using `uv`:
@@ -171,15 +210,18 @@ Every significant technical decision (such as True Net PnL math, TradingView off
 ## 📂 Project Structure
 
 ```text
-nob-api/
+nobitex-pro-dashboard/
 ├── data/                    # Local SQLite databases (git-ignored)
 │   └── portfolio.db
+├── docs/
+│   └── screenshots/         # Dashboard UI screenshots (synthetic demo data)
 ├── graphify-out/            # Knowledge graph & project memory (Graphify)
 │   ├── graph.json
 │   ├── graph.html
 │   └── GRAPH_REPORT.md
 ├── src/
 │   └── nob/
+│       ├── arbitrage.py     # Stablecoin arbitrage cycle engine, break-even & sell calculator
 │       ├── db.py            # SQLite WAL schema, migrations, cashflows, Net Amount & PnL queries
 │       ├── nobitex_client.py# Nobitex v2 REST client (Ed25519, rate limiter, backOff retry, fromId sync)
 │       ├── pnl.py           # Decimal portfolio valuation, WAC replay, calendar & equity curve engine
@@ -192,7 +234,7 @@ nob-api/
 │           ├── js/          # Modular native ES modules (api, utils, calendar, calculator, ws)
 │           └── vendor/      # 100% local offline libraries (TradingView v28, Vue, Chart.js)
 ├── tests/                   # Automated pytest suite (PnL ADRs, SQLite, client, WS, security, UI)
-├── DECISIONS.md             # Architectural Decision Records (ADR-001 through ADR-015)
+├── DECISIONS.md             # Architectural Decision Records (ADR-001 through ADR-016)
 ├── .graphifyignore          # Excludes minified vendor/assets from Graphify knowledge graph
 ├── .env.example             # Safe template for credentials
 ├── .gitignore               # Strict exclusion rules for open-source safety
@@ -206,7 +248,7 @@ nob-api/
 ## 🤝 Contributing
 
 Contributions, issues, and feature requests are welcome!
-Feel free to check [issues page](https://github.com/<your-username>/nob-api/issues).
+Feel free to check [issues page](https://github.com/naazeri/nobitex-pro-dashboard/issues).
 
 ---
 
